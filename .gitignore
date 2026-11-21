@@ -13,3 +13,4 @@
 *.user
 *.unityproj
 sysinfo.txt
+.vscode/

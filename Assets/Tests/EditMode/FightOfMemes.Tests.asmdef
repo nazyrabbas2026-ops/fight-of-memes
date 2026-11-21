@@ -1,0 +1,12 @@
+{
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "name": "FightOfMemes.Tests",
+  "references": [
+    "FightOfMemes"
+  ]
+}
