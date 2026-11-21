@@ -42,7 +42,8 @@ namespace FightOfMemes
     {
         internal FighterKind Kind { get; private set; }
         internal int Health { get; private set; }
-        internal int MaxHealth => Kind == FighterKind.Road ? 124 : 114;
+        internal int Level { get; private set; } = 1;
+        internal int MaxHealth => HealthAt(Kind, Level);
         internal Vector2 Position { get; set; }
         internal Vector2 Facing { get; set; }
         internal float StrikeWait { get; private set; }
@@ -55,9 +56,15 @@ namespace FightOfMemes
         private Vector2 pushFrom, pushTo;
         private float pushTime, pushDuration;
 
-        internal void Reset(FighterKind kind, bool left)
+        internal static int HealthAt(FighterKind kind, int level) =>
+            (kind == FighterKind.Road ? 124 : 114) + (level - 1) * 5;
+
+        internal static int DamageAt(int baseDamage, int level) => baseDamage + level - 1;
+
+        internal void Reset(FighterKind kind, bool left, int level = 1)
         {
             Kind = kind;
+            Level = level;
             Health = MaxHealth;
             IsLeftSlot = left;
             Position = new Vector2(left ? -0.50f : 0.50f, left ? -0.07f : 0.10f);
@@ -142,9 +149,9 @@ namespace FightOfMemes
         private float botWait;
         private bool botEnabled;
 
-        internal void Reset(FighterKind playingAs, bool useBot = true)
+        internal void Reset(FighterKind playingAs, bool useBot = true, int playerLevel = 1)
         {
-            Player.Reset(playingAs, true);
+            Player.Reset(playingAs, true, playerLevel);
             Opponent.Reset(playingAs == FighterKind.Road ? FighterKind.Doge : FighterKind.Road, false);
             botEnabled = useBot;
             botWait = 0.40f;
@@ -271,8 +278,9 @@ namespace FightOfMemes
                 return;
 
             bool ultimate = attacker.ActiveMove == MoveKind.Ultimate;
-            defender.Receive(damage, direction * move.Push);
-            Hit?.Invoke(attacker, defender, damage, ultimate);
+            int appliedDamage = Fighter.DamageAt(damage, attacker.Level);
+            defender.Receive(appliedDamage, direction * move.Push);
+            Hit?.Invoke(attacker, defender, appliedDamage, ultimate);
         }
 
         private void PlayBot(float dt)

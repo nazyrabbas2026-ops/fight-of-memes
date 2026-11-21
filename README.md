@@ -1,23 +1,21 @@
 # Fight of Memes
 
-Unity 6.6.8f1 ile hazırlanan çevrimdışı 2,5D düello prototipi.
+2,5D meme arena dövüşü. Unity 6.6.8f1. Hit the Road Dude ve Swole Doge otomatik hareket eder. Oyuncu Vuruş ve Ulti'yi zamanlar.
 
-## Oynama
+## Çalıştır
 
-Unity Hub üzerinden projeyi aç. `Assets/Scenes/Arena.unity` sahnesinde Play'e bas.
-Windows demosunda ZIP'i bir klasöre çıkar ve `FightOfMemes.exe` dosyasını çalıştır.
+Unity Hub ile bu klasörü aç, `Assets/Scenes/Arena.unity` sahnesinde Play'e bas. Windows demosunda ZIP'i bir klasöre çıkar ve `FightOfMemes.exe` dosyasını çalıştır.
 
-Dövüşe Başla düğmesiyle veya Enter ile maçı başlat. Dövüşçüler kendi konum alır. Vuruş için 1, Ulti için 2 tuşuna ya da ekrandaki düğmelere bas.
-Yetenek adları ve dolum çubukları tuşlarda görünür. Ulti dolum süresi dolunca açılır. Maç sonunda rövanş alabilir veya taraf değiştirebilirsin.
+Ana sayfadan dövüşçüyü seç ve Dövüşe Başla'ya bas. Klavyede **1** Vuruş, **2** Ulti, **Esc** ana sayfa. Ekrandaki düğmeler fare ve dokunma içindir.
 
-## İçerik
+Maç sonu altın verir. Kasalar koleksiyon kartı çıkarır. Seviye yükseltme yeterli kart ve altın ister. İlerleme yerel profilde saklanır.
 
-- Sekizgen arena, Hit the Road Dude ve Swole Doge.
-- Ayrı can, hız, hasar ve hamle süreleri. Can sıfırlanınca maç biter.
-- Hit the Road Dude'un ultisinde orijinal replik çalar. Savurma, zemin halkası ve hasar, “dude” anına ayarlanır.
-- [Orijinal paylaşım](https://www.tiktok.com/@bird28thegr8/video/7541156735361289485) ve [kaynak kayıt](https://hittheroadpets.com/what-is-hit-the-road-dude).
+## Proje notları
 
-## Kontrol ve sonraki adım
+- [Ajan yönergeleri](AGENTS.md)
+- [Geliştirme planı](Docs/GELISTIRME-PLANI.md)
+- [Ekonomi ve araştırma](Docs/EKONOMI-VE-ARGE.md)
+- [Devir notu](Docs/DEVIR.md)
+- [Kurulu ajan becerileri](Docs/AJAN-BECERILERI.md)
 
-EditMode'daki `DuelTests` hareketi, vuruş zamanını, Ulti dolumunu, iki ultiyi, arena sınırını, dövüşçü mesafesini ve kazanılabilen maç döngüsünü kontrol eder.
-İlk cihaz testi Android'de yapılacak. Sonraki aşamalar online 1v1, kasa ve kartla yükseltme.
+Amca'nın Ulti repliği [orijinal videodan](https://www.tiktok.com/@bird28thegr8/video/7541156735361289485). Prototipte kullanılan kayıt [kaynak sayfadan](https://hittheroadpets.com/what-is-hit-the-road-dude) alındı.
