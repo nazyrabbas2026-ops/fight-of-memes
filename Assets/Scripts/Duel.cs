@@ -48,10 +48,12 @@ namespace FightOfMemes
         internal float StrikeWait { get; private set; }
         internal float UltimateWait { get; private set; }
         internal float MoveTime { get; private set; }
-        internal float Stagger { get; private set; }
+        internal float Stagger => Mathf.Max(0f, pushDuration - pushTime);
         internal MoveKind? ActiveMove { get; private set; }
         internal bool IsLeftSlot { get; private set; }
         internal bool CanAct => ActiveMove == null && Stagger <= 0f && Health > 0;
+        private Vector2 pushFrom, pushTo;
+        private float pushTime, pushDuration;
 
         internal void Reset(FighterKind kind, bool left)
         {
@@ -60,7 +62,7 @@ namespace FightOfMemes
             IsLeftSlot = left;
             Position = new Vector2(left ? -0.50f : 0.50f, left ? -0.07f : 0.10f);
             Facing = left ? Vector2.right : Vector2.left;
-            StrikeWait = MoveTime = Stagger = 0f;
+            StrikeWait = MoveTime = pushTime = pushDuration = 0f;
             UltimateWait = 5.4f;
             ActiveMove = null;
         }
@@ -91,7 +93,6 @@ namespace FightOfMemes
         {
             StrikeWait = Mathf.Max(0f, StrikeWait - dt);
             UltimateWait = Mathf.Max(0f, UltimateWait - dt);
-            Stagger = Mathf.Max(0f, Stagger - dt);
             if (ActiveMove is not { } kind)
                 return;
 
@@ -106,11 +107,23 @@ namespace FightOfMemes
                 ActiveMove = null;
         }
 
-        internal void Receive(int damage, Vector2 push, float stagger)
+        internal void Receive(int damage, Vector2 push)
         {
             Health = Mathf.Max(0, Health - damage);
-            Position = Duel.KeepInside(Position + push);
-            Stagger = Mathf.Max(Stagger, stagger);
+            pushFrom = Position;
+            pushTo = Duel.KeepInside(Position + push);
+            pushTime = 0f;
+            pushDuration = Mathf.Lerp(0.12f, 0.29f, push.magnitude / 0.73f);
+        }
+
+        internal void AdvancePush(float dt)
+        {
+            if (Stagger <= 0f)
+                return;
+
+            pushTime = Mathf.Min(pushDuration, pushTime + dt);
+            float remaining = 1f - pushTime / pushDuration;
+            Position = Vector2.Lerp(pushFrom, pushTo, 1f - remaining * remaining);
         }
     }
 
@@ -153,7 +166,11 @@ namespace FightOfMemes
         internal void Step(float dt)
         {
             if (Phase == MatchPhase.Finished)
+            {
+                Player.AdvancePush(dt);
+                Opponent.AdvancePush(dt);
                 return;
+            }
 
             if (Phase == MatchPhase.Ready)
             {
@@ -164,8 +181,11 @@ namespace FightOfMemes
             }
 
             Time += dt;
+            Player.AdvancePush(dt);
+            Opponent.AdvancePush(dt);
             MoveAround(Player, Opponent, dt);
             MoveAround(Opponent, Player, dt);
+            SeparateFighters();
             Player.Tick(dt, ApplyImpact);
             Opponent.Tick(dt, ApplyImpact);
 
@@ -221,10 +241,24 @@ namespace FightOfMemes
             float rhythm = Mathf.Sin(Time * 2.25f + offset);
             float spacing = 0.29f + 0.065f * Mathf.Max(0f, rhythm);
             float approach = Mathf.Clamp((distance - spacing) * 5f, -0.75f, 1f);
-            float circle = 0.25f + 0.12f * rhythm;
+            float sideStep = 0.19f * rhythm;
             float speed = fighter.Kind == FighterKind.Road ? 0.58f : 0.70f;
-            Vector2 velocity = towards * approach + Perpendicular(towards) * circle;
+            Vector2 velocity = towards * approach + Perpendicular(towards) * sideStep;
             fighter.Position = KeepInside(fighter.Position + velocity * (speed * dt));
+        }
+
+        private void SeparateFighters()
+        {
+            const float spacing = 0.23f;
+            Vector2 offset = Opponent.Position - Player.Position;
+            float distance = offset.magnitude;
+            if (distance >= spacing || Player.Stagger > 0f || Opponent.Stagger > 0f)
+                return;
+
+            Vector2 direction = distance > 0.001f ? offset / distance : Player.Facing;
+            Vector2 correction = direction * ((spacing - distance) * 0.5f);
+            Player.Position = KeepInside(Player.Position - correction);
+            Opponent.Position = KeepInside(Opponent.Position + correction);
         }
 
         private void ApplyImpact(Fighter attacker, Move move, int damage)
@@ -237,7 +271,7 @@ namespace FightOfMemes
                 return;
 
             bool ultimate = attacker.ActiveMove == MoveKind.Ultimate;
-            defender.Receive(damage, direction * move.Push, ultimate ? 0.19f : 0.12f);
+            defender.Receive(damage, direction * move.Push);
             Hit?.Invoke(attacker, defender, damage, ultimate);
         }
 

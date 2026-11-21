@@ -22,15 +22,16 @@ namespace FightOfMemes
         private readonly Texture2D[][] art = new Texture2D[2][];
         private readonly Texture2D[] portraits = new Texture2D[2];
         private Font font;
-        private RectTransform root, result;
-        private Text message, hint, resultTitle, subtitle, matchClock;
-        private Button strike, ultimate;
-        private Text strikeLabel, ultimateLabel;
+        private RectTransform root, stage, result;
+        private Text message, hint, resultTitle, resultDetail, subtitle, matchClock;
+        private Button start, strike, ultimate;
+        private Text strikeLabel, ultimateLabel, strikeName, ultimateName;
+        private RectTransform strikeMeter, ultimateMeter;
         private AudioSource voice, impacts;
         private AudioClip roadVoice, strikeSound, ultimateSound, readySound;
-        private Texture2D shadow, flash;
-        private float accumulator, subtitleUntil;
-        private bool resultShown;
+        private Texture2D shadow, flash, shockRing;
+        private float accumulator, subtitleUntil, resultDelay, shakeLeft, shakeStrength;
+        private bool awaitingStart, resultShown;
         private Rect lastSafeArea;
 
         private void Awake()
@@ -47,6 +48,7 @@ namespace FightOfMemes
 
             shadow = LoadTexture("Shadow");
             flash = LoadTexture("Flash");
+            shockRing = LoadTexture("ShockRing");
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             voice = gameObject.AddComponent<AudioSource>();
@@ -62,6 +64,8 @@ namespace FightOfMemes
             duel.MoveStarted += OnMove;
             duel.Hit += OnHit;
             StartRound(FighterKind.Road);
+            awaitingStart = true;
+            start.gameObject.SetActive(true);
         }
 
         private void Update()
@@ -70,16 +74,22 @@ namespace FightOfMemes
             Keyboard keys = Keyboard.current;
             if (keys != null)
             {
-                if (duel.Phase == MatchPhase.Finished && keys.enterKey.wasPressedThisFrame)
-                    StartRound(duel.Player.Kind);
-                if (keys.digit1Key.wasPressedThisFrame)
+                if (keys.enterKey.wasPressedThisFrame)
+                {
+                    if (awaitingStart)
+                        BeginCountdown();
+                    else if (resultShown)
+                        StartRound(duel.Player.Kind);
+                }
+                if (strike.interactable && keys.digit1Key.wasPressedThisFrame)
                     duel.UseMove(duel.Player, MoveKind.Strike);
-                if (keys.digit2Key.wasPressedThisFrame)
+                if (ultimate.interactable && keys.digit2Key.wasPressedThisFrame)
                     duel.UseMove(duel.Player, MoveKind.Ultimate);
             }
 
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
-            accumulator += dt;
+            if (!awaitingStart)
+                accumulator += dt;
             while (accumulator >= StepSeconds)
             {
                 MatchPhase previous = duel.Phase;
@@ -89,6 +99,9 @@ namespace FightOfMemes
                 accumulator -= StepSeconds;
             }
 
+            shakeLeft = Mathf.Max(0f, shakeLeft - dt);
+            float shake = Mathf.Sin(shakeLeft * 121f) * shakeLeft * shakeStrength;
+            stage.anchoredPosition = new Vector2(shake, shake * 0.45f);
             DrawFighter(fighters[0], duel.Player, dt);
             DrawFighter(fighters[1], duel.Opponent, dt);
             if (fighters[0].Body.anchoredPosition.y > fighters[1].Body.anchoredPosition.y)
@@ -98,7 +111,11 @@ namespace FightOfMemes
 
             DrawControls();
             if (duel.Phase == MatchPhase.Finished && !resultShown)
-                PresentResult();
+            {
+                resultDelay += dt;
+                if (resultDelay >= 0.70f)
+                    PresentResult();
+            }
         }
 
         private void BuildInterface()
@@ -120,33 +137,50 @@ namespace FightOfMemes
             MakeHeader(1, 126);
             matchClock = Label(root, "", 0, 282, 108, 24, 15, Muted, bold: true);
 
-            Picture(root, "Arena illüstrasyonu", LoadTexture("Arena"), 0, -7, 540, 540);
+            var stageMask = Box(root, "Arena alanı", 0, -7, 540, 540, Ink);
+            stageMask.gameObject.AddComponent<RectMask2D>();
+            stage = Place(stageMask, "Arena sahnesi", 0, 0, 540, 540);
+            Picture(stage, "Arena illüstrasyonu", LoadTexture("Arena"), 0, 0, 540, 540);
             Box(root, "Üst çizgi", 0, 263, 540, 2, Panel);
             Box(root, "Alt çizgi", 0, -277, 540, 2, Panel);
-            var shadows = Place(root, "Zemin gölgeleri", 0, 0, 1, 1);
-            var sprites = Place(root, "Dövüşçü çizimleri", 0, 0, 1, 1);
-            var effects = Place(root, "Darbe efektleri", 0, 0, 1, 1);
+            var shadows = Place(stage, "Zemin gölgeleri", 0, 0, 1, 1);
+            var sprites = Place(stage, "Dövüşçü çizimleri", 0, 0, 1, 1);
+            var effects = Place(stage, "Darbe efektleri", 0, 0, 1, 1);
             MakeFighter(0, shadows, sprites, effects);
             MakeFighter(1, shadows, sprites, effects);
 
+            start = MakeButton(root, "DÖVÜŞE BAŞLA", 0, -138, 276, 66, Cyan, BeginCountdown, out _);
             message = Label(root, "", 0, 227, 450, 65, 35, Paper, bold: true);
             subtitle = Label(root, "", 0, -243, 500, 40, 22, Paper, bold: true);
             hint = Label(root, "", 0, -313, 495, 30, 17, Muted);
             strike = MakeButton(root, "VURUŞ", -129, -389, 226, 99, Cyan,
-                () => duel.UseMove(duel.Player, MoveKind.Strike), out strikeLabel);
+                () => duel.UseMove(duel.Player, MoveKind.Strike), out strikeLabel, underline: false);
             ultimate = MakeButton(root, "ULTİ", 129, -389, 226, 99, Orange,
-                () => duel.UseMove(duel.Player, MoveKind.Ultimate), out ultimateLabel);
+                () => duel.UseMove(duel.Player, MoveKind.Ultimate), out ultimateLabel, underline: false);
+            strikeLabel.rectTransform.anchoredPosition = Vector2.up * 10;
+            ultimateLabel.rectTransform.anchoredPosition = Vector2.up * 10;
+            strikeName = Label(strike.transform, "", 0, -22, 210, 20, 13, Muted);
+            ultimateName = Label(ultimate.transform, "", 0, -22, 210, 20, 13, Muted);
+            strikeMeter = MakeMeter(strike.transform, -46, 226, 5, Cyan);
+            ultimateMeter = MakeMeter(ultimate.transform, -46, 226, 5, Orange);
 
             if (Application.platform is RuntimePlatform.WindowsPlayer or RuntimePlatform.WindowsEditor)
-                Label(root, "1  Vuruş     ·     2  Ulti", 0, -457, 440, 23, 14, Muted);
+                Label(root, "1  Vuruş     ·     2  Ulti     ·     Enter  Başlat", 0, -457, 440, 23, 14, Muted);
 
             result = Box(root, "Maç sonucu", 0, -7, 476, 330, Panel);
             Box(result, "Sonuç vurgusu", 0, 164, 476, 3, Orange);
             resultTitle = Label(result, "", 0, 94, 440, 70, 36, Paper, bold: true);
+            resultDetail = Label(result, "", 0, 51, 440, 29, 16, Muted, bold: true);
             MakeButton(result, "RÖVANŞ", 0, -20, 365, 61, Cyan,
                 () => StartRound(duel.Player.Kind), out _);
             MakeButton(result, "TARAF DEĞİŞTİR", 0, -99, 365, 61, Orange,
                 () => StartRound(duel.Opponent.Kind), out _);
+        }
+
+        private void BeginCountdown()
+        {
+            awaitingStart = false;
+            start.gameObject.SetActive(false);
         }
 
         private void Resize()
@@ -170,18 +204,19 @@ namespace FightOfMemes
             Text name = Label(card, "", 36, 25, 160, 22, 15, Paper, bold: true);
             Text health = Label(card, "", 36, -28, 160, 19, 14, Muted);
             var bar = Box(card, "Can barı", 36, -3, 154, 14, Ink);
-            var fill = Box(bar, "Kalan can", 0, 0, 0, 14, tone);
-            fill.anchorMin = new Vector2(0, 0.5f);
-            fill.anchorMax = new Vector2(0, 0.5f);
-            fill.pivot = new Vector2(0, 0.5f);
-            fill.anchoredPosition = Vector2.zero;
-            fighters[index] = new FighterView { Portrait = portrait, Name = name, Health = health, Bar = fill };
+            var damageBar = MakeFill(bar, 14, new Color32(163, 79, 73, 255));
+            var barFill = MakeFill(bar, 14, tone);
+            fighters[index] = new FighterView
+            {
+                Portrait = portrait, Name = name, Health = health, Bar = barFill, DamageBar = damageBar,
+            };
         }
 
         private void MakeFighter(int index, RectTransform shadows, RectTransform sprites, RectTransform effects)
         {
             var view = fighters[index];
             view.Shadow = Picture(shadows, "Temas gölgesi", shadow, 0, 0, 101, 28);
+            view.Ring = Picture(shadows, "Zemin sarsıntısı", shockRing, 0, 0, 130, 60);
             view.Body = Place(sprites, "Dövüşçü", 0, 0, 1, 1);
             view.Sprite = Picture(view.Body, "Kare", null, 0, 76, 199, 166);
             view.Flash = Picture(effects, "Vuruş parlaması", flash, 0, 0, 110, 110);
@@ -193,14 +228,14 @@ namespace FightOfMemes
             voice.Stop();
             impacts.Stop();
             duel.Reset(kind);
-            accumulator = 0f;
+            accumulator = resultDelay = shakeLeft = 0f;
             resultShown = false;
             subtitleUntil = 0f;
             result.gameObject.SetActive(false);
-            foreach (FighterView view in fighters)
-                view.ImpactLeft = 0;
             SyncHeader(fighters[0], duel.Player);
             SyncHeader(fighters[1], duel.Opponent);
+            strikeName.text = kind == FighterKind.Road ? "PRIVATE PROPERTY" : "MUCH MUSCLE";
+            ultimateName.text = kind == FighterKind.Road ? "HIT THE ROAD, DUDE!" : "MY DAD AT 17";
             Resize();
         }
 
@@ -208,38 +243,59 @@ namespace FightOfMemes
         {
             view.Name.text = fighter.Kind == FighterKind.Road ? "HIT THE ROAD DUDE" : "SWOLE DOGE";
             view.Portrait.texture = portraits[(int)fighter.Kind];
+            view.ImpactLeft = view.Travel = 0f;
+            view.LastGround = Project(fighter.Position);
+            view.TrailingHealth = 1f;
         }
 
-        private static Vector2 Project(Vector2 position) => new(position.x * 274f, -19f + position.y * 216f);
+        private static Vector2 Project(Vector2 position) => new(position.x * 274f, -12f + position.y * 216f);
 
         private void DrawFighter(FighterView view, Fighter fighter, float dt)
         {
             Vector2 ground = Project(fighter.Position);
             float depth = 1f - fighter.Position.y * 0.21f;
+            Vector2 movement = ground - view.LastGround;
+            float speed = dt > 0f ? movement.magnitude / (dt * 125f) : 0f;
+            float activeSpeed = fighter.CanAct ? Mathf.Clamp01(speed) : 0f;
+            view.Travel = Mathf.MoveTowards(view.Travel, activeSpeed, dt * 9f);
+            view.LastGround = ground;
             float walk = Mathf.Sin(duel.Time * (fighter.Kind == FighterKind.Road ? 15f : 19f));
-            float sway = fighter.CanAct && duel.Phase == MatchPhase.Fighting ? walk * 2.1f : 0f;
+            float breathe = Mathf.Sin(Time.unscaledTime * 3f + (int)fighter.Kind) * 1.25f;
+            float lift = fighter.Stagger > 0f ? Mathf.Sin(view.ImpactLeft * 7f) * 5f : 0f;
+            float sway = walk * view.Travel * 5.5f + breathe * (1f - view.Travel) + lift;
             view.Body.anchoredPosition = ground;
 
             Color color = fighter.Health == 0 ? new Color(0.55f, 0.55f, 0.55f, 0.85f) : Color.white;
-            view.Sprite.color = view.ImpactLeft > 0.20f ? Color.Lerp(color, Orange, 0.38f) : color;
+            view.Sprite.color = Color.Lerp(color, view.Effect, Mathf.Clamp01(fighter.Stagger * 3f) * 0.46f);
             view.Sprite.rectTransform.anchoredPosition = new Vector2(0, 76f * depth + sway);
             view.Sprite.rectTransform.localScale = new Vector3(fighter.Facing.x >= 0 ? depth : -depth, depth, 1);
-            view.Sprite.rectTransform.localEulerAngles = new Vector3(0, 0, fighter.Health == 0
-                ? (fighter.Facing.x >= 0 ? 22 : -22)
-                : fighter.CanAct ? walk * 1.5f : 0f);
+            float facing = fighter.Facing.x >= 0 ? 1f : -1f;
+            float lean = -movement.x * view.Travel + walk * view.Travel * 1.8f;
+            float recoil = fighter.Stagger * 61f * facing;
+            view.Sprite.rectTransform.localEulerAngles = new Vector3(0, 0,
+                fighter.Health == 0 ? 24f * facing : lean + recoil);
             view.Sprite.texture = art[(int)fighter.Kind][Pose(fighter)];
 
             view.Shadow.rectTransform.anchoredPosition = ground;
             view.Shadow.rectTransform.localScale = Vector3.one * depth;
             view.ImpactLeft = Mathf.Max(0f, view.ImpactLeft - dt);
-            float opacity = Mathf.Clamp01(view.ImpactLeft / 0.20f);
-            view.Flash.color = new Color(view.Effect.r, view.Effect.g, view.Effect.b, opacity * 0.67f);
+            float opacity = Mathf.Clamp01(view.ImpactLeft / 0.25f);
+            float impactAge = 1f - Mathf.Clamp01(view.ImpactLeft / view.ImpactDuration);
+            float flashStrength = Mathf.Clamp01(1f - impactAge * 2.7f) * opacity;
+            view.Flash.color = WithAlpha(view.Effect, flashStrength * 0.86f);
             view.Flash.rectTransform.anchoredPosition = view.EffectOrigin;
-            view.Damage.color = new Color(view.Effect.r, view.Effect.g, view.Effect.b, opacity);
+            view.Flash.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.60f, view.LargeHit ? 1.60f : 1.1f, impactAge);
+            view.Ring.color = WithAlpha(view.Effect, view.LargeHit ? opacity * (1f - impactAge) : 0f);
+            view.Ring.rectTransform.anchoredPosition = view.EffectOrigin - Vector2.up * 59f;
+            view.Ring.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.26f, 2.1f, impactAge);
+            view.Damage.color = WithAlpha(view.Effect, opacity);
             view.Damage.rectTransform.anchoredPosition = view.EffectOrigin + Vector2.up * (53f - view.ImpactLeft * 68f);
             view.Damage.fontSize = view.LargeHit ? 37 : 29;
             view.Health.text = $"{fighter.Health} / {fighter.MaxHealth}";
-            view.Bar.sizeDelta = new Vector2(154f * fighter.Health / fighter.MaxHealth, 14);
+            float health = (float)fighter.Health / fighter.MaxHealth;
+            view.TrailingHealth = Mathf.MoveTowards(view.TrailingHealth, health, dt * 0.76f);
+            SetFill(view.Bar, 154f, health);
+            SetFill(view.DamageBar, 154f, view.TrailingHealth);
         }
 
         private static int Pose(Fighter fighter)
@@ -249,10 +305,11 @@ namespace FightOfMemes
 
             if (fighter.ActiveMove == MoveKind.Ultimate)
             {
-                float hit = Move.For(fighter.Kind, MoveKind.Ultimate).FirstHit;
+                Move move = Move.For(fighter.Kind, MoveKind.Ultimate);
+                float hit = move.FirstHit;
                 if (fighter.Kind == FighterKind.Road)
                     return fighter.MoveTime < hit * 0.78f ? 3 : fighter.MoveTime < hit ? 4 : 5;
-                return fighter.MoveTime < hit ? 3 : fighter.MoveTime < 0.52f ? 4 : 5;
+                return fighter.MoveTime < hit ? 3 : fighter.MoveTime < move.SecondHit ? 4 : 5;
             }
 
             return 0;
@@ -261,24 +318,46 @@ namespace FightOfMemes
         private void DrawControls()
         {
             Fighter fighter = duel.Player;
-            bool fighting = duel.Phase == MatchPhase.Fighting;
+            bool fighting = !awaitingStart && duel.Phase == MatchPhase.Fighting;
             strike.interactable = fighting && fighter.CanAct && fighter.StrikeWait <= 0f;
             ultimate.interactable = fighting && fighter.CanAct && fighter.UltimateWait <= 0f;
-            strikeLabel.text = fighter.StrikeWait > 0f ? $"VURUŞ  {fighter.StrikeWait:0.0}" : "VURUŞ";
-            ultimateLabel.text = fighter.UltimateWait > 0f ? $"ULTİ  {fighter.UltimateWait:0.0}" : "ULTİ";
-            message.text = duel.Phase == MatchPhase.Ready ? Mathf.CeilToInt(duel.Countdown).ToString() : "";
+            strikeLabel.text = fighting && fighter.StrikeWait > 0f ? $"VURUŞ  {fighter.StrikeWait:0.0}" : "VURUŞ";
+            ultimateLabel.text = fighting && fighter.UltimateWait > 0f ? $"ULTİ  {fighter.UltimateWait:0.0}" : "ULTİ";
+            SetFill(strikeMeter, 226f, FillFor(fighter, MoveKind.Strike));
+            SetFill(ultimateMeter, 226f, FillFor(fighter, MoveKind.Ultimate));
+            message.text = "";
+            if (!awaitingStart && duel.Phase == MatchPhase.Ready)
+                message.text = Mathf.CeilToInt(duel.Countdown).ToString();
+            else if (fighting && duel.Time < 0.42f)
+                message.text = "DÖVÜŞ!";
+
             int remaining = Mathf.Max(0, Mathf.CeilToInt(Duel.RoundSeconds - duel.Time));
             matchClock.text = $"{remaining / 60:00}:{remaining % 60:00}";
             bool close = Vector2.Distance(fighter.Position, duel.Opponent.Position) <= Move.For(fighter.Kind, MoveKind.Strike).Range;
-            hint.text = fighting ? close ? "Rakip vuruş menzilinde" : "Dövüşçüler konum alıyor" : "";
-            hint.color = close && fighting ? Cyan : Muted;
-            subtitle.text = subtitleUntil > 0 && duel.Time <= subtitleUntil ? "HIT THE ROAD, DUDE!" : "";
+            hint.text = awaitingStart ? "Dövüşçüler otomatik hareket eder" : "";
+            hint.color = Muted;
+            if (fighting)
+            {
+                hint.text = close ? "Rakip vuruş menzilinde" : "Dövüşçüler konum alıyor";
+                hint.color = close ? Cyan : Muted;
+            }
+            subtitle.text = voice.isPlaying || (fighting && subtitleUntil > 0f && duel.Time <= subtitleUntil)
+                ? "HIT THE ROAD, DUDE!" : "";
+        }
+
+        private float FillFor(Fighter fighter, MoveKind move)
+        {
+            if (awaitingStart || duel.Phase != MatchPhase.Fighting)
+                return 0f;
+
+            return Mathf.Clamp01(1f - fighter.Wait(move) / Move.For(fighter.Kind, move).Cooldown);
         }
 
         private void PresentResult()
         {
             resultShown = true;
             resultTitle.text = duel.Winner == null ? "BERABERE" : duel.Winner == duel.Player ? "KAZANDIN" : "KAYBETTİN";
+            resultDetail.text = duel.Time < Duel.RoundSeconds ? "NAKAVT" : "SÜRE DOLDU";
             result.gameObject.SetActive(true);
         }
 
@@ -296,11 +375,12 @@ namespace FightOfMemes
         {
             FighterView view = fighters[defender == duel.Player ? 0 : 1];
             view.Damage.text = $"-{damage}";
-            view.Effect = special ? Orange : Paper;
+            view.Effect = special ? attacker.Kind == FighterKind.Road ? Cyan : Orange : Paper;
             view.LargeHit = special;
-            view.ImpactLeft = special ? 0.50f : 0.31f;
-            view.EffectOrigin = Project(defender.Position - attacker.Facing * (special ? 0.10f : 0.05f))
-                + Vector2.up * 71f;
+            view.ImpactLeft = view.ImpactDuration = special ? 0.55f : 0.32f;
+            view.EffectOrigin = Project(defender.Position) + Vector2.up * 69f;
+            shakeLeft = special ? 0.22f : 0.11f;
+            shakeStrength = special ? 30f : 17f;
             Play(special ? ultimateSound : strikeSound, special ? 0.48f : 0.57f);
         }
 
@@ -311,6 +391,12 @@ namespace FightOfMemes
         }
 
         private static Texture2D LoadTexture(string name) => Resources.Load<Texture2D>("Fight/" + name);
+
+        private static Color WithAlpha(Color color, float alpha)
+        {
+            color.a = alpha;
+            return color;
+        }
 
         private static RectTransform Place(Transform parent, string name, float x, float y, float width, float height)
         {
@@ -336,6 +422,20 @@ namespace FightOfMemes
             return rect;
         }
 
+        private static RectTransform MakeMeter(Transform parent, float y, float width, float height, Color color) =>
+            MakeFill(Box(parent, "Dolum çubuğu", 0, y, width, height, Ink), height, color);
+
+        private static RectTransform MakeFill(Transform parent, float height, Color color)
+        {
+            RectTransform fill = Box(parent, "Dolum", 0, 0, 0, height, color);
+            fill.anchorMin = fill.anchorMax = fill.pivot = new Vector2(0, 0.5f);
+            fill.anchoredPosition = Vector2.zero;
+            return fill;
+        }
+
+        private static void SetFill(RectTransform fill, float width, float fraction) =>
+            fill.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width * fraction);
+
         private static RawImage Picture(Transform parent, string name, Texture texture, float x, float y, float w, float h)
         {
             var graphic = Place(parent, name, x, y, w, h).gameObject.AddComponent<RawImage>();
@@ -358,7 +458,7 @@ namespace FightOfMemes
         }
 
         private Button MakeButton(Transform parent, string value, float x, float y, float w, float h, Color accent,
-            Action action, out Text label)
+            Action action, out Text label, bool underline = true)
         {
             RectTransform rect = Box(parent, value, x, y, w, h, Panel);
             Image background = rect.GetComponent<Image>();
@@ -373,7 +473,8 @@ namespace FightOfMemes
             var navigation = button.navigation;
             navigation.mode = Navigation.Mode.None;
             button.navigation = navigation;
-            Box(rect, "Vurgu", 0, -h * 0.5f + 2, w, 4, accent);
+            if (underline)
+                Box(rect, "Vurgu", 0, -h * 0.5f + 2, w, 4, accent);
             label = Label(rect, value, 0, 0, w - 16, h - 12, h > 70 ? 26 : 19, accent, bold: true);
             button.onClick.AddListener(() => action());
             return button;
@@ -381,12 +482,13 @@ namespace FightOfMemes
 
         private sealed class FighterView
         {
-            internal RawImage Portrait, Sprite, Shadow, Flash;
-            internal RectTransform Body, Bar;
+            internal RawImage Portrait, Sprite, Shadow, Ring, Flash;
+            internal RectTransform Body, Bar, DamageBar;
             internal Text Name, Health, Damage;
-            internal float ImpactLeft;
+            internal float ImpactLeft, Travel, TrailingHealth;
+            internal float ImpactDuration = 1f;
             internal Color Effect;
-            internal Vector2 EffectOrigin;
+            internal Vector2 EffectOrigin, LastGround;
             internal bool LargeHit;
         }
     }

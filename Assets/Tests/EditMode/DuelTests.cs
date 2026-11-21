@@ -49,9 +49,15 @@ namespace FightOfMemes.Tests
             Assert.That(voice.length, Is.GreaterThan(ultimate.FirstHit));
             Advance(duel, 0.81f);
             Assert.That(duel.Opponent.Health, Is.EqualTo(114));
+            Vector2 positionBeforePush = duel.Opponent.Position;
             Advance(duel, 0.13f);
             Assert.That(duel.Opponent.Health, Is.EqualTo(80));
+            float partialPush = Vector2.Distance(duel.Opponent.Position, positionBeforePush);
+            Assert.That(partialPush, Is.GreaterThan(0.02f));
+            Assert.That(duel.Opponent.Stagger, Is.GreaterThan(0f));
+            Advance(duel, 0.25f);
             Assert.That(Vector2.Distance(duel.Opponent.Position, hitFrom), Is.GreaterThan(0.47f));
+            Assert.That(Vector2.Distance(duel.Opponent.Position, positionBeforePush), Is.GreaterThan(partialPush));
         }
 
         [Test]
@@ -73,6 +79,35 @@ namespace FightOfMemes.Tests
             Assert.That(Mathf.Abs(clamped.x) + Mathf.Abs(clamped.y), Is.EqualTo(0.99f).Within(0.0001f));
             Vector2 inside = new(0.12f, -0.24f);
             Assert.That(Duel.KeepInside(inside), Is.EqualTo(inside));
+        }
+
+        [Test]
+        public void CloseFightersSeparateWithinTheArena()
+        {
+            Duel duel = StartDuel();
+            duel.Player.Position = Vector2.zero;
+            duel.Opponent.Position = Vector2.zero;
+            Advance(duel, 0.1f);
+            Assert.That(Vector2.Distance(duel.Player.Position, duel.Opponent.Position), Is.GreaterThan(0.22f));
+        }
+
+        [Test]
+        public void WellTimedPlayerCanWinAFightAgainstTheBot()
+        {
+            var duel = new Duel();
+            duel.Reset(FighterKind.Road);
+            Advance(duel, 2.6f);
+            for (int i = 0; i < 60 * 61 && duel.Phase == MatchPhase.Fighting; i++)
+            {
+                float gap = Vector2.Distance(duel.Player.Position, duel.Opponent.Position);
+                bool useUltimate = gap < 0.60f && duel.UseMove(duel.Player, MoveKind.Ultimate);
+                if (!useUltimate && gap < 0.35f)
+                    duel.UseMove(duel.Player, MoveKind.Strike);
+                duel.Step(Tick);
+            }
+
+            Assert.That(duel.Phase, Is.EqualTo(MatchPhase.Finished));
+            Assert.That(duel.Winner, Is.SameAs(duel.Player));
         }
 
         [Test]
