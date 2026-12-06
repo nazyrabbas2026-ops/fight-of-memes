@@ -1,7 +1,0 @@
-{
-  "name": "FightOfMemes",
-  "references": [
-    "Unity.InputSystem",
-    "UnityEngine.UI"
-  ]
-}
